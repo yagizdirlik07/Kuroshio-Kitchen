@@ -1,17 +1,112 @@
 <!DOCTYPE html>
 <html lang="tr">
 <head>
-  <meta charset="UTF-8">
-  <title>Kuroshio - Stok Sistemi</title>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kuroshio Kitchen - Stok Yönetim Sistemi</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #ef4444;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --btn: #3b82f6;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 1000px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 1.6rem; }
+    .badge { padding: 6px 12px; border-radius: 999px; font-size: 0.85rem; font-weight: 600; }
+    .badge-ok { background: rgba(34,197,94,0.15); color: var(--ok); }
+    .badge-crit { background: rgba(239,68,68,0.2); color: #fca5a5; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+    input, select, button {
+      padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: #0f172a; color: var(--text); font-size: 0.9rem;
+    }
+    button { background: var(--btn); border: none; cursor: pointer; font-weight: 600; }
+    button:hover { opacity: 0.9; }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
+    .btn-del { background: var(--accent); }
+    .btn-ghost { background: #334155; }
+    .controls { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .controls input { flex: 1; min-width: 180px; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-size: 0.85rem; text-transform: uppercase; }
+    tr.critical { background: rgba(239,68,68,0.1); }
+    .actions { display: flex; gap: 6px; }
+    .empty { text-align: center; color: var(--muted); padding: 20px; }
+  </style>
 </head>
 <body>
-  <h1>Stok Durumu</h1>
-  <div id="stok-kutu">Yükleniyor...</div>
+  <div class="container">
+    <header>
+      <div>
+        <h1>🍣 Kuroshio Kitchen — Stok Yönetimi</h1>
+        <small style="color: var(--muted)">Firebase Firestore canlı bağlantılı</small>
+      </div>
+      <div id="summary-badge" class="badge badge-ok">Yükleniyor...</div>
+    </header>
+
+    <div class="card">
+      <h3 style="margin:0 0 12px 0; font-size:1rem;">Yeni Ürün Ekle</h3>
+      <form id="add-form" class="grid">
+        <input id="name" placeholder="Ürün adı (örn: salmon)" required />
+        <input id="quantity" type="number" min="0" step="0.1" placeholder="Miktar" required />
+        <input id="unit" placeholder="Birim (kg, adet, L)" value="kg" required />
+        <input id="minLevel" type="number" min="0" step="0.1" placeholder="Min. Seviye" required />
+        <select id="storageArea">
+          <option value="dry storage">dry storage</option>
+          <option value="chiller">chiller</option>
+          <option value="freezer">freezer</option>
+        </select>
+        <button type="submit">+ Ekle</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <div class="controls">
+        <input id="search" placeholder="Ürün ara..." />
+        <select id="filter-area">
+          <option value="all">Tüm Depolar</option>
+          <option value="dry storage">dry storage</option>
+          <option value="chiller">chiller</option>
+          <option value="freezer">freezer</option>
+        </select>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Ürün</th>
+              <th>Miktar</th>
+              <th>Min. Seviye</th>
+              <th>Depo</th>
+              <th>Durum</th>
+              <th>İşlem</th>
+            </tr>
+          </thead>
+          <tbody id="stock-body">
+            <tr><td colspan="6" class="empty">Veriler yükleniyor...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
-    import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-analytics.js";
-    import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+    import {
+      getFirestore, collection, onSnapshot, doc, setDoc, updateDoc, deleteDoc, increment
+    } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyDqYiNom7Mkl7xBZkKnZAyqARg4KtaiAZs",
@@ -24,40 +119,109 @@
     };
 
     const app = initializeApp(firebaseConfig);
-    const analytics = getAnalytics(app);
     const db = getFirestore(app);
+    const stockRef = collection(db, "stock");
 
-    async function stokuGetir() {
-      const kutu = document.getElementById("stok-kutu");
+    let allItems = [];
 
-      try {
-        const ref = doc(db, "stock", "sushi_rice");
-        const snap = await getDoc(ref);
+    const tbody = document.getElementById("stock-body");
+    const badge = document.getElementById("summary-badge");
+    const searchInput = document.getElementById("search");
+    const filterSelect = document.getElementById("filter-area");
 
-        if (snap.exists()) {
-          const d = snap.data();
+    function render() {
+      const q = searchInput.value.trim().toLowerCase();
+      const area = filterSelect.value;
 
-          const urun = d.name ?? d.isim ?? "-";
-          const miktar = d.quantity ?? d.miktar ?? "-";
-          const birim = d.unit ?? d.birim ?? "";
-          const minSeviye = d.minLevel ?? d.minimumSeviye ?? "-";
-          const depo = d.storageArea ?? d.depolama_alani ?? d["depolama alanı"] ?? "-";
+      const filtered = allItems.filter(item => {
+        const matchName = (item.name || item.id).toLowerCase().includes(q);
+        const matchArea = area === "all" || item.storageArea === area;
+        return matchName && matchArea;
+      });
 
-          kutu.innerHTML = `
-            <p><strong>Ürün:</strong> ${urun}</p>
-            <p><strong>Miktar:</strong> ${miktar} ${birim}</p>
-            <p><strong>Min. Seviye:</strong> ${minSeviye} ${birim}</p>
-            <p><strong>Depo:</strong> ${depo}</p>
-          `;
-        } else {
-          kutu.textContent = "Kayıt bulunamadı!";
-        }
-      } catch (err) {
-        kutu.textContent = "Hata: " + err.message;
+      const critCount = allItems.filter(i => Number(i.quantity) <= Number(i.minLevel)).length;
+      if (critCount > 0) {
+        badge.className = "badge badge-crit";
+        badge.textContent = `Kritik Stokta ${critCount} Ürün Var!`;
+      } else {
+        badge.className = "badge badge-ok";
+        badge.textContent = `Tüm Stoklar Yeterli (${allItems.length} ürün)`;
       }
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="empty">Kayıt bulunamadı.</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(item => {
+        const isCrit = Number(item.quantity) <= Number(item.minLevel);
+        return `
+          <tr class="${isCrit ? "critical" : ""}">
+            <td><strong>${item.name ?? item.id}</strong></td>
+            <td>${item.quantity} ${item.unit ?? ""}</td>
+            <td>${item.minLevel} ${item.unit ?? ""}</td>
+            <td>${item.storageArea ?? "-"}</td>
+            <td>
+              <span class="badge ${isCrit ? "badge-crit" : "badge-ok"}">
+                ${isCrit ? "Kritik" : "Yeterli"}
+              </span>
+            </td>
+            <td class="actions">
+              <button class="btn-sm btn-ghost" onclick="window.changeQty('${item.id}', -1)">-1</button>
+              <button class="btn-sm" onclick="window.changeQty('${item.id}', 1)">+1</button>
+              <button class="btn-sm btn-del" onclick="window.removeItem('${item.id}')">Sil</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
     }
 
-    stokuGetir();
+    onSnapshot(stockRef, (snapshot) => {
+      allItems = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      render();
+    }, (err) => {
+      tbody.innerHTML = `<tr><td colspan="6" class="empty">Hata: ${err.message}</td></tr>`;
+    });
+
+    window.changeQty = async (id, delta) => {
+      try {
+        await updateDoc(doc(db, "stock", id), { quantity: increment(delta) });
+      } catch (err) {
+        alert("Güncelleme hatası: " + err.message);
+      }
+    };
+
+    window.removeItem = async (id) => {
+      if (!confirm(`"${id}" silinsin mi?`)) return;
+      try {
+        await deleteDoc(doc(db, "stock", id));
+      } catch (err) {
+        alert("Silme hatası: " + err.message);
+      }
+    };
+
+    document.getElementById("add-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("name").value.trim();
+      const id = name.toLowerCase().replace(/\s+/g, "_");
+      const data = {
+        name,
+        quantity: Number(document.getElementById("quantity").value),
+        unit: document.getElementById("unit").value.trim(),
+        minLevel: Number(document.getElementById("minLevel").value),
+        storageArea: document.getElementById("storageArea").value
+      };
+      try {
+        await setDoc(doc(db, "stock", id), data);
+        e.target.reset();
+        document.getElementById("unit").value = "kg";
+      } catch (err) {
+        alert("Ekleme hatası: " + err.message);
+      }
+    });
+
+    searchInput.addEventListener("input", render);
+    filterSelect.addEventListener("change", render);
   </script>
 </body>
 </html>
