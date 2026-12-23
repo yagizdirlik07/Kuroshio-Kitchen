@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>Kuroshio - Stok Sistemi</title>
+</head>
+<body>
+  <h1>Stok Durumu</h1>
+  <div id="stok-kutu">Yükleniyor...</div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-analytics.js";
+    import { getFirestore, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-firestore.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDqYiNom7Mkl7xBZkKnZAyqARg4KtaiAZs",
+      authDomain: "kuroshio-yagizdirlik07.firebaseapp.com",
+      projectId: "kuroshio-yagizdirlik07",
+      storageBucket: "kuroshio-yagizdirlik07.firebasestorage.app",
+      messagingSenderId: "721169227417",
+      appId: "1:721169227417:web:a4092a945bc0d9208b6208",
+      measurementId: "G-JY129RLZ1R"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const analytics = getAnalytics(app);
+    const db = getFirestore(app);
+
+    async function stokuGetir() {
+      const kutu = document.getElementById("stok-kutu");
+
+      try {
+        const ref = doc(db, "stock", "sushi_rice");
+        const snap = await getDoc(ref);
+
+        if (snap.exists()) {
+          const d = snap.data();
+
+          const urun = d.name ?? d.isim ?? "-";
+          const miktar = d.quantity ?? d.miktar ?? "-";
+          const birim = d.unit ?? d.birim ?? "";
+          const minSeviye = d.minLevel ?? d.minimumSeviye ?? "-";
+          const depo = d.storageArea ?? d.depolama_alani ?? d["depolama alanı"] ?? "-";
+
+          kutu.innerHTML = `
+            <p><strong>Ürün:</strong> ${urun}</p>
+            <p><strong>Miktar:</strong> ${miktar} ${birim}</p>
+            <p><strong>Min. Seviye:</strong> ${minSeviye} ${birim}</p>
+            <p><strong>Depo:</strong> ${depo}</p>
+          `;
+        } else {
+          kutu.textContent = "Kayıt bulunamadı!";
+        }
+      } catch (err) {
+        kutu.textContent = "Hata: " + err.message;
+      }
+    }
+
+    stokuGetir();
+  </script>
+</body>
+</html>
